@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Juego del Impostor</title>
+
+  <style>
+    :root { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; }
+    body { margin: 0; background: #0b1020; color: #e8ecff; }
+    .wrap { max-width: 860px; margin: 0 auto; padding: 18px; }
+    h1 { margin: 8px 0 14px; font-size: 22px; }
+    .card { background: #121a33; border: 1px solid #22305f; border-radius: 14px; padding: 14px; margin: 12px 0; }
+    label { display: block; font-size: 14px; opacity: .9; margin-bottom: 6px; }
+    input, textarea, button, select {
+      width: 100%;
+      box-sizing: border-box;
+      border-radius: 10px;
+      border: 1px solid #22305f;
+      padding: 10px;
+      font-size: 14px;
+      background: #0e1530;
+      color: #e8ecff;
+    }
+
+    button { cursor: pointer; background: #1b2a6d; border: none; margin-top: 8px; }
+    button.secondary { background: #1a1f3d; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .hidden { display: none; }
+    .result { margin-top: 12px; padding: 10px; background: #0f1a45; border-radius: 10px; font-size: 14px; }
+    .muted { opacity: .85; font-size: 13px; }
+    .btnrow { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 700px) { .row, .btnrow { grid-template-columns: 1fr; } }
+
+    .bigbtn {
+      border-radius: 14px;
+      padding: 16px 14px;
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: .2px;
+      border: 1px solid rgba(255,255,255,.08);
+      box-shadow: 0 10px 26px rgba(0,0,0,.35);
+      transition: transform .06s ease, filter .06s ease;
+    }
+    .bigbtn:active { transform: scale(0.99); filter: brightness(1.08); }
+    .bigbtn.primary { background: linear-gradient(135deg, #2a57ff, #8a2bff); }
+    .bigbtn.next { background: linear-gradient(135deg, #00c6ff, #00ff9d); color: #04121a; }
+    .bigbtn.hide { background: linear-gradient(135deg, #ff3b7a, #ffb000); color: #1a0b12; }
+    .miniMode .bigbtn { padding: 10px 12px; font-size: 14px; font-weight: 700; box-shadow: none; }
+
+    .notice {
+      margin-top: 10px;
+      padding: 12px;
+      border-radius: 12px;
+      border: 1px solid rgba(255,255,255,.12);
+      background: rgba(255,255,255,.06);
+    }
+    .starter {
+      margin-top: 10px;
+      padding: 12px;
+      border-radius: 12px;
+      border: 1px solid rgba(255,255,255,.14);
+      background: linear-gradient(135deg, rgba(42,87,255,.22), rgba(138,43,255,.18));
+    }
+
+    .modebox {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin: 10px 0 12px;
+    }
+    .modebtn {
+      background: #151d3b;
+      border: 1px solid #22305f;
+      border-radius: 12px;
+      padding: 12px;
+      cursor: pointer;
+      text-align: center;
+      font-weight: 700;
+      user-select: none;
+    }
+    .modebtn.active {
+      background: linear-gradient(135deg, rgba(42,87,255,.35), rgba(138,43,255,.25));
+      border-color: rgba(255,255,255,.18);
+    }
+  </style>
+</head>
+
+<body>
+<div class="wrap">
+  <h1>Juego del Impostor</h1>
+
+  <!-- MENÚ / CONFIG -->
+  <div class="card" id="configCard">
+    <div class="muted">Menú principal (configuración). Elegí modo de jugadores y luego iniciá la ronda.</div>
+
+    <label>Modo de jugadores</label>
+    <div class="modebox">
+      <div id="modeNamesBtn" class="modebtn active" onclick="setPlayersMode('names')">🧑‍🤝‍🧑 Con nombres</div>
+      <div id="modeCountBtn" class="modebtn" onclick="setPlayersMode('count')">🔢 Solo cantidad</div>
+    </div>
+
+    <div id="namesModeBox">
+      <label>Jugadores (uno por línea)</label>
+      <textarea id="playersInput" rows="6" placeholder="Juan&#10;Ana&#10;Luca"></textarea>
+      <div class="muted">Se usa el orden de esta lista para la pasada de roles.</div>
+    </div>
+
+    <div id="countModeBox" class="hidden">
+      <label>Número de jugadores</label>
+      <input type="number" id="playersCountInput" min="3" value="6" />
+      <div class="muted">Se crean jugadores “Jugador 1, Jugador 2, ...”</div>
+    </div>
+
+    <div class="row" style="margin-top:12px;">
+      <div>
+        <label>Palabras (una por línea)</label>
+        <textarea id="wordsInput" rows="6" placeholder="Heladera&#10;Auto&#10;Pizza"></textarea>
+      </div>
+      <div>
+        <label>Cantidad de impostores</label>
+        <input type="number" id="impostorCount" min="1" value="1">
+        <div class="muted" style="margin-top:8px;">Tip: impostores &lt; jugadores.</div>
+      </div>
+    </div>
+
+    <button onclick="startRoundFromConfig()">Iniciar ronda</button>
+  </div>
+
+  <!-- JUEGO -->
+  <div class="card hidden" id="gameCard">
+    <div class="muted">Ronda en curso. La pasada de roles va en orden. Impostores y starter son aleatorios.</div>
+
+    <label>Jugador actual</label>
+    <select id="playerSelect"></select>
+
+    <button id="btnShowRole" class="bigbtn primary" onclick="showRole()">👁️ Ver mi rol</button>
+    <div class="result hidden" id="roleResult"></div>
+
+    <button id="btnNextPlayer" class="bigbtn next hidden" onclick="nextPlayer()">➡️ Pasar al siguiente</button>
+    <button id="btnHideWord" class="bigbtn hide hidden" onclick="hideAfterLast()">🙈 Ocultar palabra</button>
+
+    <button id="btnMiniHide" class="bigbtn hide hidden" onclick="hideRoleView()">🙈 Ocultar</button>
+
+    <!-- Starter se muestra SOLO al final -->
+    <div class="starter hidden" id="starterBox"></div>
+    <div class="notice hidden" id="roundNotice"></div>
+
+    <button class="secondary" onclick="toggleImpostors()">Mostrar / Ocultar impostores</button>
+    <div class="result hidden" id="impostorsResult"></div>
+
+    <div class="btnrow" style="margin-top:12px;">
+      <button onclick="startRoundSameConfig()">Iniciar ronda (misma configuración)</button>
+      <button class="secondary" onclick="backToMenu()">Volver al menú (cambiar configuración)</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const state = { players: [], words: [], impostorCount: 1, playersMode: "names" }
+  let round = { word: "", impostors: [], starter: "" }
+
+  let order = []
+  let passIndex = 0
+  let allPassed = false
+  let lastRoleShown = false
+
+  function setPlayersMode(mode) {
+    state.playersMode = mode
+    document.getElementById("modeNamesBtn").classList.toggle("active", mode === "names")
+    document.getElementById("modeCountBtn").classList.toggle("active", mode === "count")
+    document.getElementById("namesModeBox").classList.toggle("hidden", mode !== "names")
+    document.getElementById("countModeBox").classList.toggle("hidden", mode !== "count")
+  }
+
+  function buildPlayersFromMode() {
+    if (state.playersMode === "names") {
+      return document.getElementById("playersInput").value
+        .split("\n").map(p => p.trim()).filter(Boolean)
+    } else {
+      const n = parseInt(document.getElementById("playersCountInput").value, 10)
+      const players = []
+      for (let i = 1; i <= n; i++) players.push(`Jugador ${i}`)
+      return players
+    }
+  }
+
+  function parseConfigFromInputs() {
+    const players = buildPlayersFromMode()
+    const words = document.getElementById("wordsInput").value
+      .split("\n").map(w => w.trim()).filter(Boolean)
+    const impostorCount = parseInt(document.getElementById("impostorCount").value, 10)
+    return { players, words, impostorCount }
+  }
+
+  function validateConfig(cfg) {
+    if (cfg.players.length < 3) return "Necesitás al menos 3 jugadores."
+    if (cfg.words.length < 1) return "Agregá al menos 1 palabra."
+    if (!Number.isInteger(cfg.impostorCount) || cfg.impostorCount < 1) return "Cantidad de impostores inválida."
+    if (cfg.impostorCount >= cfg.players.length) return "Los impostores deben ser menos que la cantidad de jugadores."
+    return null
+  }
+
+  function startRoundFromConfig() {
+    const cfg = parseConfigFromInputs()
+    const err = validateConfig(cfg)
+    if (err) { alert(err); return }
+    state.players = cfg.players
+    state.words = cfg.words
+    state.impostorCount = cfg.impostorCount
+    startRoundUsingState()
+  }
+
+  function startRoundSameConfig() {
+    const err = validateConfig(state)
+    if (err) { alert("La configuración guardada es inválida. Volvé al menú."); return }
+    startRoundUsingState()
+  }
+
+  function startRoundUsingState() {
+    round.word = state.words[Math.floor(Math.random() * state.words.length)]
+    round.impostors = shuffle([...state.players]).slice(0, state.impostorCount)
+    round.starter = state.players[Math.floor(Math.random() * state.players.length)]
+
+    order = [...state.players]
+    passIndex = 0
+    allPassed = false
+    lastRoleShown = false
+
+    const select = document.getElementById("playerSelect")
+    select.innerHTML = ""
+    state.players.forEach(p => {
+      const opt = document.createElement("option")
+      opt.value = p
+      opt.textContent = p
+      select.appendChild(opt)
+    })
+    select.value = order[0]
+
+    resetRoleView()
+    hideEl("impostorsResult")
+    hideEl("roundNotice")
+    hideEl("starterBox") // no mostrar al inicio
+    document.getElementById("gameCard").classList.remove("miniMode")
+
+    document.getElementById("configCard").classList.add("hidden")
+    document.getElementById("gameCard").classList.remove("hidden")
+  }
+
+  function backToMenu() {
+    document.getElementById("gameCard").classList.add("hidden")
+    document.getElementById("configCard").classList.remove("hidden")
+    resetRoleView()
+    hideEl("impostorsResult")
+    hideEl("roundNotice")
+    hideEl("starterBox")
+  }
+
+  function resetRoleView() {
+    const role = document.getElementById("roleResult")
+    role.innerHTML = ""
+    role.classList.add("hidden")
+
+    document.getElementById("btnShowRole").classList.remove("hidden")
+    document.getElementById("btnNextPlayer").classList.add("hidden")
+    document.getElementById("btnHideWord").classList.add("hidden")
+    document.getElementById("btnMiniHide").classList.add("hidden")
+    lastRoleShown = false
+  }
+
+  function showRole() {
+    const player = document.getElementById("playerSelect").value
+    const result = document.getElementById("roleResult")
+
+    if (round.impostors.includes(player)) {
+      const otros = round.impostors.filter(p => p !== player)
+      result.innerHTML = `
+        <b>Rol:</b> IMPOSTOR<br>
+        ${otros.length ? "<b>Otro impostor:</b> " + otros.map(escapeHtml).join(", ") : "<span class='muted'>Sos el único impostor.</span>"}
+      `
+    } else {
+      result.innerHTML = `<b>Palabra:</b> ${escapeHtml(round.word)}`
+    }
+
+    result.classList.remove("hidden")
+
+    if (allPassed) {
+      document.getElementById("btnNextPlayer").classList.add("hidden")
+      document.getElementById("btnHideWord").classList.add("hidden")
+      document.getElementById("btnShowRole").classList.remove("hidden")
+      document.getElementById("btnMiniHide").classList.remove("hidden")
+      document.getElementById("gameCard").classList.add("miniMode")
+      return
+    }
+
+    document.getElementById("btnShowRole").classList.add("hidden")
+
+    const isLast = (passIndex === order.length - 1)
+    if (isLast) {
+      document.getElementById("btnNextPlayer").classList.add("hidden")
+      document.getElementById("btnHideWord").classList.remove("hidden")
+      lastRoleShown = true
+    } else {
+      document.getElementById("btnHideWord").classList.add("hidden")
+      document.getElementById("btnNextPlayer").classList.remove("hidden")
+    }
+  }
+
+  function nextPlayer() {
+    resetRoleView()
+    hideEl("impostorsResult")
+    passIndex++
+    if (passIndex >= order.length) passIndex = order.length - 1
+    document.getElementById("playerSelect").value = order[passIndex]
+  }
+
+  function hideAfterLast() {
+    if (!lastRoleShown) return
+
+    resetRoleView()
+    hideEl("impostorsResult")
+
+    allPassed = true
+
+    // Mostrar starter SOLO ahora (cuando el último ya ocultó)
+    showStarter()
+
+    showNotice(`✅ Ya pasaron todos los jugadores (${order.length}).<br>
+                🎲 Mirá quién arranca la partida arriba.`)
+
+    document.getElementById("gameCard").classList.add("miniMode")
+  }
+
+  function showStarter() {
+    const box = document.getElementById("starterBox")
+    box.innerHTML = `🎲 <b>Arranca la partida:</b> ${escapeHtml(round.starter)}`
+    box.classList.remove("hidden")
+  }
+
+  function hideRoleView() {
+    const role = document.getElementById("roleResult")
+    role.innerHTML = ""
+    role.classList.add("hidden")
+    document.getElementById("btnMiniHide").classList.add("hidden")
+    hideEl("impostorsResult")
+  }
+
+  function toggleImpostors() {
+    const box = document.getElementById("impostorsResult")
+    if (box.classList.contains("hidden")) {
+      box.innerHTML = `
+        <b>Palabra:</b> ${escapeHtml(round.word)}<br>
+        <b>Impostores:</b> ${round.impostors.map(escapeHtml).join(", ")}
+      `
+      box.classList.remove("hidden")
+    } else {
+      box.classList.add("hidden")
+    }
+  }
+
+  function showNotice(html) {
+    const n = document.getElementById("roundNotice")
+    n.innerHTML = html
+    n.classList.remove("hidden")
+  }
+
+  function hideEl(id) { document.getElementById(id).classList.add("hidden") }
+
+  function shuffle(arr) {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1))
+      ;[arr[i], arr[j]] = [arr[j], arr[i]]
+    }
+    return arr
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;")
+      .replaceAll("'", "&#039;")
+  }
+</script>
+</body>
+</html>
